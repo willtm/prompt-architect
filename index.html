@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Prompt Architect — LAW 5642</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Playfair+Display:wght@700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.24.7/babel.min.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <style>
+    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+    body{background:#0a0e1a;color:#e2e8f0;font-family:'DM Sans',sans-serif;-webkit-font-smoothing:antialiased}
+    @keyframes spin{to{transform:rotate(360deg)}}
+    @keyframes fadeIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+    @keyframes slideUp{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:translateY(0)}}
+    @keyframes pulse{0%,100%{opacity:1}50%{opacity:0.5}}
+    input:focus,textarea:focus{border-color:#14b8a6!important;box-shadow:0 0 0 3px rgba(20,184,166,0.15)}
+    textarea{resize:vertical}
+    ::selection{background:rgba(20,184,166,0.3);color:#fff}
+    ::-webkit-scrollbar{width:8px}
+    ::-webkit-scrollbar-track{background:#0a0e1a}
+    ::-webkit-scrollbar-thumb{background:#1e293b;border-radius:4px}
+  </style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+firebase.initializeApp({
+  apiKey:"AIzaSyDionExqC6qF8H3niPlmDu5GH7QkHtJGKE",
+  authDomain:"prompt-architect-70480.firebaseapp.com",
+  databaseURL:"https://prompt-architect-70480-default-rtdb.firebaseio.com",
+  projectId:"prompt-architect-70480",
+  storageBucket:"prompt-architect-70480.firebasestorage.app",
+  messagingSenderId:"954867186636",
+  appId:"1:954867186636:web:3cd0e224a8b821bfbbfb69"
+});
+var db=firebase.database();
+</script>
+<script type="text/babel">
+const{useState,useEffect,useCallback}=React;
+
+// ── DATA ──────────────────────────────────────────────────────
+const SCENARIOS=[
+  {id:1,title:"Product Liability: Supplier Communications Review",
+   context:"You are a junior associate at Broussard & Associates, a mid-size litigation firm in Baton Rouge. You support senior partner Ms. LeBlanc on a product liability matter for client Magnolia Manufacturing. Magnolia produces industrial safety harnesses. Plaintiff Daigle alleges a harness clip failed during a construction project, resulting in a fall and serious injuries. Ms. LeBlanc has asked you to use AI to review communications between Magnolia and its component supplier, Gulf Coast Fasteners.",
+   assignment:"Write a prompt that instructs an AI assistant to review communications between Magnolia Manufacturing and supplier Gulf Coast Fasteners, then summarize potential design and manufacturing issues relevant to the allegation that Plaintiff Daigle\u2019s harness clip failed during use.",
+   criteria:["Prompt should capture key matter facts (Broussard & Associates representation, alleged faulty harness clip, traumatic injuries, Plaintiff Daigle, and Ms. LeBlanc\u2019s request)","Prompt should scope the review to communications between Magnolia\u2019s team and Gulf Coast Fasteners\u2019 team","Prompt should request identification of potential design defects and manufacturing defects with supporting evidence","Prompt should request an organized output (issue list or table) with communication metadata, issue type, and relevance to plaintiff allegations","Prompt should instruct the model to flag uncertainty, missing evidence, and concrete follow-up questions for Ms. LeBlanc"]},
+  {id:2,title:"Employment Law: Termination Risk Assessment",
+   context:"You are an associate at Thibodaux Legal Group. Partner Mr. Fontenot represents Bayou Tech Solutions, a software company with 85 employees. Bayou Tech\u2019s HR director has flagged an employee, Maria Chen, who has been on FMLA leave for eight weeks. Ms. Chen\u2019s direct supervisor has emailed HR three times asking \u201cwhen we can finally move on and hire her replacement.\u201d Mr. Fontenot needs an AI-assisted analysis before advising the client.",
+   assignment:"Write a prompt that instructs an AI assistant to analyze the legal risks of terminating Maria Chen\u2019s employment, considering the FMLA implications, the supervisor\u2019s communications, and Louisiana employment law.",
+   criteria:["Prompt should establish the full factual context (company size, FMLA leave duration, supervisor emails, HR involvement)","Prompt should request analysis of both federal FMLA protections and relevant Louisiana employment law","Prompt should ask the AI to assess the legal significance of the supervisor\u2019s communications as potential evidence of retaliation","Prompt should request a structured risk assessment with specific recommendations for Mr. Fontenot","Prompt should instruct the AI to identify what additional information would strengthen the analysis"]},
+  {id:3,title:"Contract Drafting: Technology Vendor Agreement",
+   context:"You are an associate at Acadian Law Partners. Partner Ms. Guidry represents Lafayette General Health System, which is negotiating a contract with DataVault AI, a startup that provides AI-powered medical records management. The system would process patient records, insurance claims, and physician notes. Ms. Guidry needs a first draft of key contract provisions and wants you to use AI to accelerate the process.",
+   assignment:"Write a prompt that instructs an AI assistant to draft key protective provisions for the technology vendor agreement between Lafayette General Health System and DataVault AI, focusing on data security, HIPAA compliance, liability allocation, and termination rights.",
+   criteria:["Prompt should establish the healthcare context and the sensitive nature of the data involved (patient records, insurance claims, physician notes)","Prompt should specify the key areas to address (data security, HIPAA, liability, termination) with enough detail to guide substantive drafting","Prompt should request provisions that protect the client (Lafayette General) rather than generic balanced terms","Prompt should request output in a format useful for attorney review (draft contract language with explanatory notes or commentary)","Prompt should instruct the AI to flag areas requiring negotiation, additional client input, or jurisdiction-specific research"]}
+];
+
+const RUBRIC=`You are a legal prompt engineering evaluator for a law school course. You evaluate prompts written by law students against two frameworks:
+
+1. **GATEPAS Framework** (Professor Tracy Norton) — seven dimensions:
+   - **G — Genre**: Did the student specify what TYPE of document/output they want?
+   - **A — Audience**: Did they specify who will read or use the output?
+   - **T — Tone**: Did they specify the register, style, or formality level?
+   - **E — Exigence**: Did they convey the SITUATION or urgency driving the task?
+   - **P — Purpose**: Did they state what the output should ACCOMPLISH?
+   - **A — Author**: Did they assign a role, perspective, or expertise for the AI to adopt?
+   - **S — Subject**: Did they specify the legal topic, jurisdiction, or specific matter details?
+
+2. **Prompting Best Practices** (consensus from OpenAI, Google, and Anthropic guidance):
+   - Clarity and specificity of instructions
+   - Appropriate use of context and constraints
+   - Requesting structured or organized output
+   - Requesting self-assessment, uncertainty flagging, or quality checks
+   - Appropriate scope (not too broad, not too narrow)
+
+You must also evaluate against the SCENARIO-SPECIFIC CRITERIA provided.
+
+## Scoring Rules
+Award points across these categories (max 30 points total):
+
+**GATEPAS Dimensions (0-14 points)** — 2 points each for the 7 dimensions:
+- 0 = dimension completely absent
+- 1 = dimension partially addressed or only implied
+- 2 = dimension clearly and effectively specified
+
+**Scenario-Specific Criteria (0-10 points)** — 2 points each for the 5 criteria:
+- 0 = criterion not addressed; 1 = partially addressed; 2 = fully addressed
+
+**Prompting Craft (0-6 points)**:
+- Clarity & precision of language (0-2)
+- Structural organization of the prompt (0-2)
+- Sophistication (self-check requests, output format specs, uncertainty flagging) (0-2)
+
+## Response Format
+You MUST respond with ONLY a valid JSON object. No markdown, no backticks, no preamble:
+{"gatepas":{"G":{"score":0,"note":""},"A1":{"score":0,"note":""},"T":{"score":0,"note":""},"E":{"score":0,"note":""},"P":{"score":0,"note":""},"A2":{"score":0,"note":""},"S":{"score":0,"note":""}},"criteria":[{"score":0,"note":""},{"score":0,"note":""},{"score":0,"note":""},{"score":0,"note":""},{"score":0,"note":""}],"craft":{"clarity":{"score":0,"note":""},"structure":{"score":0,"note":""},"sophistication":{"score":0,"note":""}},"total":0,"summary":"","topStrength":"","topImprovement":""}
+
+Keep notes to one sentence each. Summary 2-3 sentences.`;
+
+const P={bg:"#0a0e1a",card:"#111827",cb:"#1e293b",ac:"#14b8a6",acd:"rgba(20,184,166,0.15)",acg:"rgba(20,184,166,0.3)",gold:"#f59e0b",silver:"#94a3b8",bronze:"#d97706",text:"#e2e8f0",td:"#94a3b8",tm:"#64748b",danger:"#ef4444",ok:"#22c55e",surf:"#1e293b",inp:"#0f172a"};
+
+// ── FIREBASE HOOK ─────────────────────────────────────────────
+function useLeaderboard(sid){
+  const[entries,setEntries]=useState([]);
+  useEffect(()=>{
+    if(!sid)return;
+    const ref=db.ref("sessions/"+sid+"/leaderboard");
+    const cb=ref.on("value",s=>{const d=s.val();setEntries(d?Object.entries(d).map(([k,v])=>({id:k,...v})):[])}); 
+    return()=>ref.off("value",cb);
+  },[sid]);
+  const update=useCallback(async(name,score)=>{
+    if(!sid)return;
+    const ref=db.ref("sessions/"+sid+"/leaderboard");
+    const snap=await ref.orderByChild("name").equalTo(name).once("value");
+    const ex=snap.val();
+    if(ex){const k=Object.keys(ex)[0];await ref.child(k).update({bestScore:Math.max(ex[k].bestScore,score),attempts:(ex[k].attempts||0)+1,lastUpdated:Date.now()})}
+    else{await ref.push({name,bestScore:score,attempts:1,lastUpdated:Date.now()})}
+  },[sid]);
+  return{entries,update};
+}
+
+// ── UI PRIMITIVES ─────────────────────────────────────────────
+function Btn({children,onClick,disabled,variant="primary",style={}}){
+  const b={padding:"12px 28px",border:"none",borderRadius:"8px",fontSize:"15px",fontWeight:600,cursor:disabled?"not-allowed":"pointer",transition:"all 0.25s",fontFamily:"'DM Sans',sans-serif",opacity:disabled?0.5:1};
+  const v={primary:{background:`linear-gradient(135deg,${P.ac},#0d9488)`,color:"#fff",boxShadow:disabled?"none":`0 4px 20px ${P.acg}`},secondary:{background:P.surf,color:P.text,border:`1px solid ${P.cb}`}};
+  return <button onClick={onClick} disabled={disabled} style={{...b,...v[variant],...style}} onMouseEnter={e=>{if(!disabled)e.target.style.transform="translateY(-1px)"}} onMouseLeave={e=>{e.target.style.transform="translateY(0)"}}>{children}</button>;
+}
+function Crd({children,style={},glow}){return <div style={{background:P.card,border:`1px solid ${glow?P.ac:P.cb}`,borderRadius:"12px",padding:"24px",boxShadow:glow?`0 0 30px ${P.acg}`:"0 4px 12px rgba(0,0,0,0.3)",animation:"fadeIn 0.4s ease",...style}}>{children}</div>}
+function Bdg({children,color=P.ac}){return <span style={{display:"inline-block",padding:"3px 10px",borderRadius:"20px",fontSize:"11px",fontWeight:700,textTransform:"uppercase",letterSpacing:"0.08em",color,background:color===P.ac?P.acd:`${color}22`,border:`1px solid ${color}44`}}>{children}</span>}
+function Ring({score,max,size=80,sw=6}){
+  const pct=max>0?score/max:0,r=(size-sw)/2,c=2*Math.PI*r,col=pct>=0.8?P.ok:pct>=0.5?P.gold:P.danger;
+  return <div style={{position:"relative",width:size,height:size}}>
+    <svg width={size} height={size} style={{transform:"rotate(-90deg)"}}><circle cx={size/2} cy={size/2} r={r} fill="none" stroke={P.surf} strokeWidth={sw}/><circle cx={size/2} cy={size/2} r={r} fill="none" stroke={col} strokeWidth={sw} strokeDasharray={c} strokeDashoffset={c*(1-pct)} strokeLinecap="round" style={{transition:"stroke-dashoffset 1s ease"}}/></svg>
+    <div style={{position:"absolute",inset:0,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center"}}><span style={{fontSize:size*0.3,fontWeight:800,color:col}}>{score}</span><span style={{fontSize:size*0.14,color:P.tm}}>/ {max}</span></div>
+  </div>;
+}
+const sc=v=>v===2?P.ok:v===1?P.gold:P.danger;
+const hdr=<style>{`.hdr{background:linear-gradient(180deg,#111827,#0a0e1a);border-bottom:1px solid ${P.cb};padding:16px 24px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}`}</style>;
+
+// ── ROLE SCREEN ───────────────────────────────────────────────
+function RoleScreen({onRole}){
+  return <div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",background:P.bg}}>
+    <div style={{textAlign:"center",maxWidth:480,padding:"0 24px",animation:"slideUp 0.6s ease"}}>
+      <div style={{marginBottom:24}}><span style={{fontSize:48}}>⚖️</span></div>
+      <h1 style={{fontSize:32,fontWeight:800,color:P.text,margin:"0 0 8px",fontFamily:"'Playfair Display',Georgia,serif"}}>Prompt Architect</h1>
+      <p style={{color:P.ac,fontSize:14,fontWeight:600,letterSpacing:"0.1em",textTransform:"uppercase",margin:"0 0 32px"}}>LAW 5642 · Legal Analytics & GenAI</p>
+      <div style={{display:"flex",gap:16,justifyContent:"center",flexWrap:"wrap"}}>
+        {[["instructor","🔧","Instructor","Create a session & configure API key"],["student","🎓","Student","Join a class session & compete"]].map(([r,ic,t,d])=>
+          <div key={r} onClick={()=>onRole(r)} style={{flex:1,minWidth:200,maxWidth:220,background:P.card,border:`1px solid ${P.cb}`,borderRadius:12,padding:24,cursor:"pointer",textAlign:"center",transition:"border-color 0.2s"}} onMouseEnter={e=>e.currentTarget.style.borderColor=P.ac} onMouseLeave={e=>e.currentTarget.style.borderColor=P.cb}>
+            <div style={{fontSize:36,marginBottom:12}}>{ic}</div>
+            <h3 style={{color:P.text,fontSize:16,fontWeight:700,margin:"0 0 8px"}}>{t}</h3>
+            <p style={{color:P.tm,fontSize:13,margin:0,lineHeight:1.5}}>{d}</p>
+          </div>)}
+      </div>
+      <p style={{color:P.tm,fontSize:12,marginTop:32}}>Professor Will Monroe · LSU Law · Spring 2026</p>
+    </div>
+  </div>;
+}
+
+// ── SETUP SCREEN ──────────────────────────────────────────────
+function SetupScreen({onReady}){
+  const[key,setKey]=useState("");const[sn,setSn]=useState("");const[show,setShow]=useState(false);
+  const[testing,setTesting]=useState(false);const[ok,setOk]=useState(false);const[err,setErr]=useState("");
+  const[sessions,setSessions]=useState([]);
+  useEffect(()=>{db.ref("sessions").once("value",s=>{const d=s.val();if(d)setSessions(Object.entries(d).map(([k,v])=>({id:k,name:v.name||k,n:v.leaderboard?Object.keys(v.leaderboard).length:0})))})},[]);
+  const test=async()=>{
+    setTesting(true);setOk(false);setErr("");
+    try{const r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"Content-Type":"application/json","x-api-key":key.trim(),"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},body:JSON.stringify({model:"claude-sonnet-4-20250514",max_tokens:50,messages:[{role:"user",content:"Reply: ready"}]})});
+      if(r.ok)setOk(true);else{const d=await r.json().catch(()=>({}));setErr(d.error?.message||r.statusText)}}
+    catch(e){setErr(e.message)}setTesting(false);
+  };
+  const create=async()=>{const id=sn.trim().toLowerCase().replace(/[^a-z0-9]/g,"-").replace(/-+/g,"-");await db.ref("sessions/"+id).update({name:sn.trim(),createdAt:Date.now()});onReady(key.trim(),id)};
+  return <div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",background:P.bg}}>
+    <div style={{maxWidth:560,padding:"0 24px",animation:"slideUp 0.6s ease"}}>
+      <div style={{textAlign:"center",marginBottom:32}}><span style={{fontSize:48}}>🔧</span>
+        <h1 style={{fontSize:28,fontWeight:800,color:P.text,margin:"16px 0 8px",fontFamily:"'Playfair Display',Georgia,serif"}}>Instructor Setup</h1>
+        <p style={{color:P.td,fontSize:14,lineHeight:1.6}}>Configure your API key and create a session.</p>
+      </div>
+      <Crd style={{padding:28,marginBottom:16,textAlign:"left"}}>
+        <label style={{display:"block",fontSize:12,color:P.tm,marginBottom:8,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.06em"}}>Step 1: Anthropic API Key</label>
+        <div style={{position:"relative",marginBottom:12}}>
+          <input type={show?"text":"password"} value={key} onChange={e=>{setKey(e.target.value);setOk(false);setErr("")}} placeholder="sk-ant-..." style={{width:"100%",padding:"12px 60px 12px 16px",fontSize:14,background:P.inp,border:`1px solid ${P.cb}`,borderRadius:8,color:P.text,outline:"none",fontFamily:"monospace"}}/>
+          <button onClick={()=>setShow(!show)} style={{position:"absolute",right:12,top:"50%",transform:"translateY(-50%)",background:"none",border:"none",color:P.tm,cursor:"pointer",fontSize:12}}>{show?"Hide":"Show"}</button>
+        </div>
+        <Btn variant="secondary" onClick={test} disabled={!key.trim()||testing} style={{width:"100%",padding:"10px 16px",fontSize:13}}>{testing?"Testing...":ok?"✓ Verified":"Test Connection"}</Btn>
+        {ok&&<p style={{color:P.ok,fontSize:12,margin:"8px 0 0",textAlign:"center"}}>✓ API key working</p>}
+        {err&&<p style={{color:P.danger,fontSize:12,margin:"8px 0 0"}}>{err}</p>}
+      </Crd>
+      <Crd style={{padding:28,textAlign:"left",opacity:ok?1:0.4,pointerEvents:ok?"auto":"none"}}>
+        <label style={{display:"block",fontSize:12,color:P.tm,marginBottom:8,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.06em"}}>Step 2: Create or Join Session</label>
+        <p style={{color:P.td,fontSize:13,margin:"0 0 16px",lineHeight:1.5}}>Each session has its own shared leaderboard.</p>
+        <div style={{display:"flex",gap:8,marginBottom:16}}>
+          <input type="text" value={sn} onChange={e=>setSn(e.target.value)} placeholder="e.g., Spring 2026 Class 7" onKeyDown={e=>{if(e.key==="Enter"&&sn.trim())create()}} style={{flex:1,padding:"10px 14px",fontSize:14,background:P.inp,border:`1px solid ${P.cb}`,borderRadius:8,color:P.text,outline:"none",fontFamily:"'DM Sans',sans-serif"}}/>
+          <Btn onClick={create} disabled={!sn.trim()} style={{padding:"10px 20px",fontSize:13,whiteSpace:"nowrap"}}>Create</Btn>
+        </div>
+        {sessions.length>0&&<div>
+          <p style={{color:P.tm,fontSize:11,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.06em",margin:"0 0 8px"}}>Existing sessions:</p>
+          {sessions.map(s=><div key={s.id} style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"10px 12px",background:P.inp,borderRadius:8,marginBottom:6,border:`1px solid ${P.cb}`}}>
+            <div><span style={{color:P.text,fontSize:14,fontWeight:600}}>{s.name}</span><span style={{color:P.tm,fontSize:12,marginLeft:8}}>{s.n} player{s.n!==1?"s":""}</span></div>
+            <Btn variant="secondary" onClick={()=>onReady(key.trim(),s.id)} style={{padding:"6px 14px",fontSize:12}}>Join</Btn>
+          </div>)}
+        </div>}
+      </Crd>
+      <p style={{color:P.tm,fontSize:11,marginTop:20,textAlign:"center"}}>Need a key? <a href="https://console.anthropic.com/" target="_blank" style={{color:P.ac}}>console.anthropic.com</a> · ~$1-3 per session</p>
+    </div>
+  </div>;
+}
+
+// ── STUDENT JOIN ──────────────────────────────────────────────
+function StudentJoin({onJoin}){
+  const[sessions,setSessions]=useState([]);const[loading,setLoading]=useState(true);const[key,setKey]=useState("");
+  useEffect(()=>{db.ref("sessions").once("value",s=>{const d=s.val();if(d)setSessions(Object.entries(d).map(([k,v])=>({id:k,name:v.name||k,n:v.leaderboard?Object.keys(v.leaderboard).length:0})).sort((a,b)=>b.n-a.n));setLoading(false)})},[]);
+  return <div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",background:P.bg}}>
+    <div style={{textAlign:"center",maxWidth:480,padding:"0 24px",animation:"slideUp 0.6s ease"}}>
+      <div style={{marginBottom:24}}><span style={{fontSize:48}}>⚖️</span></div>
+      <h1 style={{fontSize:32,fontWeight:800,color:P.text,margin:"0 0 8px",fontFamily:"'Playfair Display',Georgia,serif"}}>Prompt Architect</h1>
+      <p style={{color:P.ac,fontSize:14,fontWeight:600,letterSpacing:"0.1em",textTransform:"uppercase",margin:"0 0 32px"}}>LAW 5642 · Legal Analytics & GenAI</p>
+      <Crd style={{padding:28,textAlign:"left",marginBottom:16}}>
+        <label style={{display:"block",fontSize:12,color:P.tm,marginBottom:8,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.06em"}}>Step 1: Enter API Key from Instructor</label>
+        <input type="password" value={key} onChange={e=>setKey(e.target.value)} placeholder="sk-ant-..." style={{width:"100%",padding:"12px 16px",fontSize:14,background:P.inp,border:`1px solid ${P.cb}`,borderRadius:8,color:P.text,outline:"none",fontFamily:"monospace"}}/>
+      </Crd>
+      <Crd style={{padding:28,textAlign:"left",opacity:key.trim()?1:0.4,pointerEvents:key.trim()?"auto":"none"}}>
+        <label style={{display:"block",fontSize:12,color:P.tm,marginBottom:12,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.06em"}}>Step 2: Select Your Session</label>
+        {loading&&<p style={{color:P.tm,fontSize:13,textAlign:"center"}}>Loading...</p>}
+        {!loading&&sessions.length===0&&<p style={{color:P.tm,fontSize:13,textAlign:"center"}}>No active sessions yet.</p>}
+        {sessions.map(s=><div key={s.id} style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"14px 16px",background:P.inp,borderRadius:8,marginBottom:8,border:`1px solid ${P.cb}`,cursor:"pointer",transition:"border-color 0.2s"}} onClick={()=>onJoin(s.id,key.trim())} onMouseEnter={e=>e.currentTarget.style.borderColor=P.ac} onMouseLeave={e=>e.currentTarget.style.borderColor=P.cb}>
+          <div><span style={{color:P.text,fontSize:15,fontWeight:600}}>{s.name}</span><span style={{color:P.tm,fontSize:12,marginLeft:10}}>{s.n} player{s.n!==1?"s":""}</span></div>
+          <span style={{color:P.ac,fontSize:13,fontWeight:600}}>Join →</span>
+        </div>)}
+      </Crd>
+    </div>
+  </div>;
+}
+
+// ── WELCOME ───────────────────────────────────────────────────
+function Welcome({onStart,sName}){
+  const[name,setName]=useState("");
+  return <div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",background:P.bg}}>
+    <div style={{textAlign:"center",maxWidth:480,padding:"0 24px",animation:"slideUp 0.6s ease"}}>
+      <div style={{marginBottom:24}}><span style={{fontSize:48}}>⚖️</span></div>
+      <h1 style={{fontSize:32,fontWeight:800,color:P.text,margin:"0 0 8px",fontFamily:"'Playfair Display',Georgia,serif"}}>Prompt Architect</h1>
+      <p style={{color:P.ac,fontSize:14,fontWeight:600,letterSpacing:"0.1em",textTransform:"uppercase",margin:"0 0 4px"}}>LAW 5642 · Legal Analytics & GenAI</p>
+      {sName&&<p style={{color:P.tm,fontSize:13,margin:"0 0 8px"}}>Session: {sName}</p>}
+      <p style={{color:P.td,fontSize:15,margin:"0 0 36px",lineHeight:1.6}}>Write prompts for real legal scenarios.<br/>Get scored on GATEPAS alignment and prompting craft.<br/>Compete for the top of the leaderboard.</p>
+      <Crd style={{padding:32,maxWidth:360,margin:"0 auto"}}>
+        <label style={{display:"block",fontSize:13,color:P.td,marginBottom:8,textAlign:"left",fontWeight:600,textTransform:"uppercase",letterSpacing:"0.06em"}}>Your Name</label>
+        <input type="text" value={name} onChange={e=>setName(e.target.value)} placeholder="Enter your name" onKeyDown={e=>{if(e.key==="Enter"&&name.trim())onStart(name.trim())}} style={{width:"100%",padding:"12px 16px",fontSize:16,background:P.inp,border:`1px solid ${P.cb}`,borderRadius:8,color:P.text,outline:"none",fontFamily:"'DM Sans',sans-serif",marginBottom:20}}/>
+        <Btn onClick={()=>onStart(name.trim())} disabled={!name.trim()} style={{width:"100%"}}>Enter the Arena →</Btn>
+      </Crd>
+      <p style={{color:P.tm,fontSize:12,marginTop:24}}>Professor Will Monroe · LSU Law · Spring 2026</p>
+    </div>
+  </div>;
+}
+
+// ── RESULTS PANEL ─────────────────────────────────────────────
+function Results({result}){
+  const GL={G:"Genre",A1:"Audience",T:"Tone",E:"Exigence",P:"Purpose",A2:"Author",S:"Subject"};
+  const gt=Object.values(result.gatepas).reduce((s,v)=>s+v.score,0);
+  const ct=result.criteria.reduce((s,v)=>s+v.score,0);
+  const ft=Object.values(result.craft).reduce((s,v)=>s+v.score,0);
+  return <div style={{animation:"slideUp 0.5s ease"}}>
+    <Crd glow style={{marginBottom:20}}>
+      <div style={{display:"flex",alignItems:"center",gap:24,flexWrap:"wrap"}}>
+        <Ring score={result.total} max={30} size={100} sw={8}/>
+        <div style={{flex:1,minWidth:200}}>
+          <h3 style={{color:P.text,fontSize:20,fontWeight:700,margin:"0 0 8px",fontFamily:"'Playfair Display',Georgia,serif"}}>Evaluation Complete</h3>
+          <p style={{color:P.td,fontSize:14,lineHeight:1.6,margin:0}}>{result.summary}</p>
+        </div>
+      </div>
+      <div style={{marginTop:16,display:"flex",gap:12,flexWrap:"wrap"}}>
+        <div style={{flex:1,minWidth:200,padding:12,background:`${P.ok}11`,border:`1px solid ${P.ok}33`,borderRadius:8}}>
+          <p style={{margin:0,fontSize:11,color:P.ok,fontWeight:700,textTransform:"uppercase"}}>Top Strength</p>
+          <p style={{margin:"4px 0 0",fontSize:13,color:P.td,lineHeight:1.5}}>{result.topStrength}</p>
+        </div>
+        <div style={{flex:1,minWidth:200,padding:12,background:`${P.gold}11`,border:`1px solid ${P.gold}33`,borderRadius:8}}>
+          <p style={{margin:0,fontSize:11,color:P.gold,fontWeight:700,textTransform:"uppercase"}}>Top Improvement</p>
+          <p style={{margin:"4px 0 0",fontSize:13,color:P.td,lineHeight:1.5}}>{result.topImprovement}</p>
+        </div>
+      </div>
+    </Crd>
+    <Crd style={{marginBottom:20}}>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:16}}><h3 style={{color:P.text,fontSize:16,fontWeight:700,margin:0}}>GATEPAS Dimensions</h3><Bdg>{gt}/14</Bdg></div>
+      <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(200px,1fr))",gap:10}}>
+        {Object.entries(result.gatepas).map(([k,v])=><div key={k} style={{padding:12,background:P.inp,borderRadius:8,border:`1px solid ${sc(v.score)}33`}}>
+          <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:4}}>
+            <span style={{fontSize:13,fontWeight:700,color:P.text}}><span style={{color:P.ac}}>{k.replace(/\d/,"")}</span> — {GL[k]}</span>
+            <span style={{fontSize:13,fontWeight:800,color:sc(v.score)}}>{v.score}/2</span>
+          </div><p style={{margin:0,fontSize:12,color:P.tm,lineHeight:1.4}}>{v.note}</p>
+        </div>)}
+      </div>
+    </Crd>
+    <Crd style={{marginBottom:20}}>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:16}}><h3 style={{color:P.text,fontSize:16,fontWeight:700,margin:0}}>Scenario Criteria</h3><Bdg>{ct}/10</Bdg></div>
+      {result.criteria.map((c,i)=><div key={i} style={{display:"flex",alignItems:"flex-start",gap:12,padding:"10px 0",borderBottom:i<4?`1px solid ${P.surf}`:"none"}}>
+        <span style={{fontSize:13,fontWeight:800,color:sc(c.score),flexShrink:0,width:32,textAlign:"center"}}>{c.score}/2</span>
+        <span style={{fontSize:13,color:P.td,lineHeight:1.5}}>{c.note}</span>
+      </div>)}
+    </Crd>
+    <Crd>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:16}}><h3 style={{color:P.text,fontSize:16,fontWeight:700,margin:0}}>Prompting Craft</h3><Bdg>{ft}/6</Bdg></div>
+      <div style={{display:"flex",gap:12,flexWrap:"wrap"}}>
+        {Object.entries(result.craft).map(([k,v])=>{const l={clarity:"Clarity & Precision",structure:"Organization",sophistication:"Sophistication"};return <div key={k} style={{flex:1,minWidth:150,padding:12,background:P.inp,borderRadius:8}}>
+          <div style={{display:"flex",justifyContent:"space-between",marginBottom:4}}><span style={{fontSize:13,fontWeight:700,color:P.text}}>{l[k]}</span><span style={{fontSize:13,fontWeight:800,color:sc(v.score)}}>{v.score}/2</span></div>
+          <p style={{margin:0,fontSize:12,color:P.tm}}>{v.note}</p>
+        </div>})}
+      </div>
+    </Crd>
+  </div>;
+}
+
+// ── EXERCISE SCREEN ───────────────────────────────────────────
+function Exercise({scenario,idx,total,player,onSubmit,onLB,busy,result}){
+  const[prompt,setPrompt]=useState("");const[showR,setShowR]=useState(false);
+  useEffect(()=>{if(result)setShowR(true)},[result]);
+  useEffect(()=>{setPrompt("");setShowR(false)},[idx]);
+  return <div style={{minHeight:"100vh",background:P.bg}}>
+    <div className="hdr">{hdr}
+      <div style={{display:"flex",alignItems:"center",gap:12}}><span style={{fontSize:24}}>⚖️</span><span style={{color:P.text,fontWeight:700,fontSize:16,fontFamily:"'Playfair Display',Georgia,serif"}}>Prompt Architect</span></div>
+      <div style={{display:"flex",alignItems:"center",gap:16}}><span style={{color:P.td,fontSize:13}}>{player}</span><Btn variant="secondary" onClick={onLB} style={{padding:"8px 16px",fontSize:13}}>🏆 Leaderboard</Btn></div>
+    </div>
+    <div style={{maxWidth:800,margin:"0 auto",padding:"32px 24px"}}>
+      <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:24}}>
+        <div style={{display:"flex",gap:8}}>{SCENARIOS.map((_,i)=><div key={i} style={{width:32,height:32,borderRadius:"50%",display:"flex",alignItems:"center",justifyContent:"center",fontSize:13,fontWeight:700,background:i===idx?P.ac:P.surf,color:i===idx?"#fff":P.td,border:`1px solid ${i===idx?P.ac:P.cb}`}}>{i+1}</div>)}</div>
+        <span style={{color:P.td,fontSize:13}}>Exercise {idx+1} of {total}</span>
+      </div>
+      <Crd style={{marginBottom:24}}>
+        <h2 style={{color:P.text,fontSize:22,fontWeight:700,margin:"0 0 16px",fontFamily:"'Playfair Display',Georgia,serif"}}>{scenario.title}</h2>
+        <p style={{color:P.td,fontSize:14,lineHeight:1.7,margin:"0 0 20px"}}>{scenario.context}</p>
+        <div style={{background:P.acd,border:`1px solid ${P.ac}44`,borderRadius:8,padding:16,marginBottom:20}}><Bdg>Assignment</Bdg><p style={{color:P.text,fontSize:14,lineHeight:1.7,margin:"8px 0 0"}}>{scenario.assignment}</p></div>
+        <p style={{color:P.tm,fontSize:12,fontWeight:600,textTransform:"uppercase",letterSpacing:"0.06em",margin:"0 0 8px"}}>Key Criteria</p>
+        {scenario.criteria.map((c,i)=><div key={i} style={{display:"flex",gap:8,marginBottom:6,fontSize:13,color:P.td,lineHeight:1.5}}><span style={{color:P.ac,flexShrink:0}}>•</span><span>{c}</span></div>)}
+      </Crd>
+      {!showR&&<Crd style={{marginBottom:24}}>
+        <label style={{display:"block",fontSize:14,fontWeight:700,color:P.text,marginBottom:12}}>Your Prompt</label>
+        <textarea value={prompt} onChange={e=>{if(e.target.value.length<=4000)setPrompt(e.target.value)}} placeholder="Write your prompt here..." rows={10} style={{width:"100%",padding:16,fontSize:14,lineHeight:1.7,background:P.inp,border:`1px solid ${P.cb}`,borderRadius:8,color:P.text,outline:"none",fontFamily:"'DM Sans',sans-serif"}}/>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginTop:12}}>
+          <span style={{fontSize:12,color:prompt.length>3600?P.gold:P.tm}}>{prompt.length}/4000</span>
+          <Btn onClick={()=>onSubmit(prompt,scenario)} disabled={!prompt.trim()||busy}>{busy?"Evaluating...":"Submit Prompt →"}</Btn>
+        </div>
+        {busy&&<div style={{marginTop:16,textAlign:"center"}}><div style={{display:"inline-block",width:24,height:24,border:`3px solid ${P.surf}`,borderTopColor:P.ac,borderRadius:"50%",animation:"spin 0.8s linear infinite"}}/><p style={{color:P.td,fontSize:13,margin:"8px 0 0"}}>Claude is evaluating your prompt against GATEPAS and scenario criteria...</p></div>}
+      </Crd>}
+      {showR&&result&&<Results result={result}/>}
+    </div>
+  </div>;
+}
+
+// ── LEADERBOARD ───────────────────────────────────────────────
+function LB({entries,onBack,player}){
+  const sorted=[...entries].sort((a,b)=>b.bestScore-a.bestScore);
+  const pc=[P.gold,P.silver,P.bronze];
+  const pr=sorted.findIndex(e=>e.name===player)+1;
+  return <div style={{minHeight:"100vh",background:P.bg}}>
+    <div className="hdr">{hdr}
+      <div style={{display:"flex",alignItems:"center",gap:12}}><span style={{fontSize:24}}>⚖️</span><span style={{color:P.text,fontWeight:700,fontSize:16,fontFamily:"'Playfair Display',Georgia,serif"}}>Prompt Architect</span></div>
+      <Btn variant="secondary" onClick={onBack} style={{padding:"8px 16px",fontSize:13}}>← Back to Exercises</Btn>
+    </div>
+    <div style={{maxWidth:700,margin:"0 auto",padding:"32px 24px"}}>
+      <h2 style={{color:P.text,fontSize:28,fontWeight:800,margin:"0 0 4px",fontFamily:"'Playfair Display',Georgia,serif"}}>Top 10 Leaderboard</h2>
+      <p style={{color:P.td,fontSize:14,margin:"0 0 32px"}}>Live rankings — updates in real time</p>
+      {pr>0&&<Crd glow style={{marginBottom:20,padding:16}}>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+          <div><span style={{color:P.ac,fontSize:11,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.06em"}}>Your Ranking</span><p style={{color:P.text,fontSize:28,fontWeight:800,margin:"2px 0 0"}}>#{pr}</p></div>
+          <div style={{textAlign:"right"}}><span style={{color:P.ac,fontSize:11,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.06em"}}>Percentile</span><p style={{color:P.text,fontSize:28,fontWeight:800,margin:"2px 0 0"}}>Top {Math.round((pr/sorted.length)*100)}%</p></div>
+        </div>
+      </Crd>}
+      <Crd style={{marginBottom:20,padding:16}}>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+          <div style={{display:"flex",alignItems:"center",gap:8}}><div style={{width:8,height:8,borderRadius:"50%",background:P.ok,animation:"pulse 2s infinite"}}/><span style={{color:P.td,fontSize:13}}>{sorted.length} active participant{sorted.length!==1?"s":""}</span></div>
+          <span style={{color:P.tm,fontSize:12}}>Best score (out of 30)</span>
+        </div>
+      </Crd>
+      {sorted.length>0&&<Crd style={{marginBottom:20}}>
+        <p style={{color:P.tm,fontSize:11,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.08em",margin:"0 0 16px"}}>Podium</p>
+        <div style={{display:"flex",justifyContent:"center",alignItems:"flex-end",gap:16,paddingBottom:8}}>
+          {[1,0,2].map(rank=>{const e=sorted[rank];if(!e)return <div key={rank} style={{width:110,textAlign:"center"}}><div style={{height:rank===0?120:rank===1?90:70,border:`2px dashed ${P.cb}`,borderRadius:"8px 8px 0 0",display:"flex",alignItems:"center",justifyContent:"center"}}><span style={{color:P.tm,fontSize:12}}>Open</span></div></div>;
+            const me=e.name===player;return <div key={rank} style={{width:110,textAlign:"center"}}>
+              <p style={{margin:"0 0 4px",fontSize:12,fontWeight:600,color:me?P.ac:P.td,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{e.name}{me?" (you)":""}</p>
+              <div style={{height:rank===0?120:rank===1?90:70,background:`linear-gradient(180deg,${pc[rank]}44,${pc[rank]}22)`,border:`2px solid ${me?P.ac:pc[rank]}`,borderRadius:"8px 8px 0 0",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:4}}>
+                <span style={{fontSize:22,fontWeight:800,color:pc[rank]}}>#{rank+1}</span><span style={{fontSize:13,color:P.td}}>{e.bestScore} pts</span>
+              </div></div>})}
+        </div>
+      </Crd>}
+      {sorted.length>3&&<Crd>
+        <p style={{color:P.tm,fontSize:11,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.08em",margin:"0 0 12px"}}>Ranks 4–10</p>
+        {sorted.slice(3,10).map((e,i)=>{const me=e.name===player;return <div key={i} style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"10px 0",borderBottom:i<Math.min(sorted.length-4,6)?`1px solid ${P.surf}`:"none"}}>
+          <div style={{display:"flex",alignItems:"center",gap:12}}><span style={{color:P.tm,fontWeight:700,fontSize:14,width:28}}>#{i+4}</span><span style={{color:me?P.ac:P.text,fontSize:14,fontWeight:me?700:400}}>{e.name}{me?" (you)":""}</span></div>
+          <span style={{color:P.ac,fontWeight:700,fontSize:14}}>{e.bestScore} pts</span>
+        </div>})}
+      </Crd>}
+      {sorted.length===0&&<Crd style={{textAlign:"center",padding:48}}><p style={{color:P.tm,fontSize:15}}>No submissions yet. Be the first!</p></Crd>}
+    </div>
+  </div>;
+}
+
+// ── MAIN APP ──────────────────────────────────────────────────
+function App(){
+  const[screen,setScreen]=useState("role");
+  const[apiKey,setApiKey]=useState("");
+  const[sid,setSid]=useState("");
+  const[sName,setSName]=useState("");
+  const[player,setPlayer]=useState("");
+  const[curS,setCurS]=useState(0);
+  const[busy,setBusy]=useState(false);
+  const[result,setResult]=useState(null);
+  const[error,setError]=useState(null);
+  const{entries:lb,update:updateLB}=useLeaderboard(sid);
+
+  useEffect(()=>{if(sid)db.ref("sessions/"+sid+"/name").once("value",s=>{if(s.val())setSName(s.val())})},[sid]);
+
+  const submit=useCallback(async(prompt,scenario)=>{
+    setBusy(true);setError(null);
+    const msg="SCENARIO: "+scenario.title+"\n\nCONTEXT: "+scenario.context+"\n\nASSIGNMENT: "+scenario.assignment+"\n\nSCENARIO-SPECIFIC CRITERIA:\n"+scenario.criteria.map((c,i)=>(i+1)+". "+c).join("\n")+"\n\nSTUDENT'S PROMPT:\n---\n"+prompt+"\n---\n\nEvaluate this prompt. Respond with ONLY the JSON object as specified.";
+    try{
+      const r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"Content-Type":"application/json","x-api-key":apiKey,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},body:JSON.stringify({model:"claude-sonnet-4-20250514",max_tokens:1000,system:RUBRIC,messages:[{role:"user",content:msg}]})});
+      const data=await r.json();if(!r.ok)throw new Error(data.error?.message||"API error");
+      const text=data.content.map(c=>c.type==="text"?c.text:"").join("");
+      const parsed=JSON.parse(text.replace(/```json|```/g,"").trim());
+      setResult(parsed);
+      await updateLB(player,parsed.total);
+    }catch(e){console.error(e);setError("Evaluation failed: "+e.message)}
+    setBusy(false);
+  },[apiKey,player,updateLB]);
+
+  if(screen==="role")return <RoleScreen onRole={r=>{if(r==="instructor")setScreen("setup");else setScreen("studentJoin")}}/>;
+  if(screen==="setup")return <SetupScreen onReady={(k,s)=>{setApiKey(k);setSid(s);setScreen("welcome")}}/>;
+  if(screen==="studentJoin")return <StudentJoin onJoin={(s,k)=>{setSid(s);setApiKey(k);setScreen("welcome")}}/>;
+  if(screen==="welcome")return <Welcome sName={sName} onStart={n=>{setPlayer(n);setScreen("exercise")}}/>;
+  if(screen==="leaderboard")return <LB entries={lb} player={player} onBack={()=>setScreen("exercise")}/>;
+
+  return <div>
+    <Exercise scenario={SCENARIOS[curS]} idx={curS} total={SCENARIOS.length} player={player} onSubmit={submit} onLB={()=>setScreen("leaderboard")} busy={busy} result={result}/>
+    {result&&<div style={{maxWidth:800,margin:"0 auto",padding:"0 24px 48px"}}>
+      <div style={{display:"flex",justifyContent:"space-between",marginTop:24}}>
+        <Btn variant="secondary" disabled={curS===0} onClick={()=>{setCurS(p=>p-1);setResult(null)}}>← Previous</Btn>
+        <Btn variant="secondary" onClick={()=>setResult(null)}>Try Again</Btn>
+        <Btn disabled={curS>=SCENARIOS.length-1} onClick={()=>{setCurS(p=>p+1);setResult(null)}}>Next Exercise →</Btn>
+      </div>
+    </div>}
+    {error&&<div style={{maxWidth:800,margin:"0 auto",padding:"0 24px 16px"}}><Crd style={{background:`${P.danger}11`,borderColor:`${P.danger}44`}}><p style={{color:P.danger,margin:0,fontSize:14}}>{error}</p></Crd></div>}
+  </div>;
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script>
+</body>
+</html>
